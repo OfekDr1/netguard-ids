@@ -51,6 +51,7 @@ class IntrusionDetector:
         fast_ports = sorted([p for p, ts in ip_ports.items() if now - ts <= self.fast_window])
         if len(fast_ports) >= self.fast_threshold:
             if self._can_alert(src_ip, "FAST_PORT_SCAN", now):
+                ip_ports.clear()
                 return {
                     "type": "FAST_PORT_SCAN",
                     "severity": "HIGH",
@@ -64,6 +65,7 @@ class IntrusionDetector:
         if len(ip_ports) >= self.slow_threshold:
             if self._can_alert(src_ip, "SLOW_PORT_SCAN", now):
                 all_ports = sorted(ip_ports.keys())
+                ip_ports.clear()
                 return {
                     "type": "SLOW_PORT_SCAN",
                     "severity": "MEDIUM",
@@ -97,6 +99,7 @@ class IntrusionDetector:
             alert_type = f"STEALTH_{scan_subtype}"
             if self._can_alert(src_ip, alert_type, now):
                 ports = sorted(list({ev[1] for ev in events}))
+                events.clear()
                 return {
                     "type": alert_type,
                     "severity": "HIGH",
