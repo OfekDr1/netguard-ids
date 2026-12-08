@@ -55,22 +55,30 @@ class FirewallBlocker:
         with open(self.state_file, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=4)
 
-    def _rule_exists(self, ip_str):
+    def _chain_exists(self, chain):
         res = subprocess.run(
-            ["iptables", "-C", "INPUT", "-s", ip_str, "-j", "DROP"],
+            ["iptables", "-L", chain, "-n"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL
         )
         return res.returncode == 0
 
-    def _get_active_iptables_drops(self):
-        res = subprocess.run(["iptables", "-S", "INPUT"], capture_output=True, text=True)
+    def _rule_exists(self, chain, ip_str):
+        res = subprocess.run(
+            ["iptables", "-C", chain, "-s", ip_str, "-j", "DROP"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL
+        )
+        return res.returncode == 0
+
+    def _get_active_drops(self, chain):
+        res = subprocess.run(["iptables", "-S", chain], capture_output=True, text=True)
         if res.returncode != 0:
             return set()
         active = set()
         for line in res.stdout.splitlines():
             parts = line.split()
-            if "-A" in parts and "INPUT" in parts and "-s" in parts and "-j" in parts and "DROP" in parts:
+            if "-A" in parts and chain in parts and "-s" in parts and "-j" in parts and "DROP" in parts:
                 src = parts[parts.index("-s") + 1].split("/")[0]
                 active.add(src)
         return active
@@ -101,24 +109,25 @@ class FirewallBlocker:
         return True, f"Unblocked {ip_str}"
 
     def sync_rules(self):
-        """מסנכרן את iptables של המארח מול קובץ המצב blocked_ips.json"""
         blocked = self.load_blocked()
         desired_ips = {ip for ip in blocked.keys() if not self.is_whitelisted(ip)}
-        active_ips = self._get_active_iptables_drops()
 
-        # הוספת חסימות חדשות
-        for ip_str in desired_ips - active_ips:
-            subprocess.run(
-                ["iptables", "-I", "INPUT", "-s", ip_str, "-j", "DROP"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
-            )
+        chains = ["INPUT"]
+        if self._chain_exists("DOCKER-USER"):
+            chains.append("DOCKER-USER")
 
-        # הסרת חסימות שבוטלו (רק כאלה שנוהלו או נמחקו)
-        for ip_str in active_ips - desired_ips:
-            while self._rule_exists(ip_str):
+        for chain in chains:
+            active_ips = self._get_active_drops(chain)
+            for ip_str in desired_ips - active_ips:
                 subprocess.run(
-                    ["iptables", "-D", "INPUT", "-s", ip_str, "-j", "DROP"],
+                    ["iptables", "-I", chain, "1", "-s", ip_str, "-j", "DROP"],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL
                 )
+            for ip_str in active_ips - desired_ips:
+                while self._rule_exists(chain, ip_str):
+                    subprocess.run(
+                        ["iptables", "-D", chain, "-s", ip_str, "-j", "DROP"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL
+                    )
