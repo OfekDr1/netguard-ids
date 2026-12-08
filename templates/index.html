@@ -9,15 +9,17 @@
         .container { max-width: 1150px; margin: 0 auto; }
         header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; padding-bottom: 16px; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
         h1 { margin: 0; font-size: 1.5rem; color: #38bdf8; }
-        h2 { font-size: 1.1rem; color: #cbd5e1; margin: 28px 0 12px; }
+        h2 { font-size: 1.1rem; color: #cbd5e1; margin: 0; }
+        .section-header { display: flex; justify-content: space-between; align-items: center; margin: 28px 0 12px; gap: 12px; }
         .header-actions { display: flex; align-items: center; gap: 12px; }
         .status { font-size: 0.875rem; color: #4ade80; background: #052e16; padding: 5px 12px; border-radius: 999px; border: 1px solid #166534; }
         .btn { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 0.82rem; font-weight: 500; transition: 0.15s; }
-        .btn:hover { background: #334155; }
+        .btn:hover:not(:disabled) { background: #334155; }
+        .btn:disabled { opacity: 0.45; cursor: not-allowed; }
         .btn-primary { background: #0284c7; border-color: #0369a1; color: #fff; }
-        .btn-primary:hover { background: #0369a1; }
+        .btn-primary:hover:not(:disabled) { background: #0369a1; }
         .btn-danger { background: #7f1d1d; border-color: #991b1b; color: #fecaca; }
-        .btn-danger:hover { background: #991b1b; }
+        .btn-danger:hover:not(:disabled) { background: #991b1b; }
         .btn-blocked { background: #064e3b; border-color: #065f46; color: #6ee7b7; cursor: default; }
         .settings-panel { display: none; background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 20px; margin-bottom: 24px; }
         .settings-panel.open { display: block; }
@@ -38,7 +40,12 @@
         .HIGH { background: #450a0a; color: #f87171; border: 1px solid #991b1b; }
         .MEDIUM { background: #451a03; color: #fbbf24; border: 1px solid #92400e; }
         code { background: #0f172a; padding: 2px 6px; border-radius: 4px; color: #7dd3fc; font-size: 0.84rem; }
-        #toast { position: fixed; bottom: 20px; right: 20px; background: #1e293b; border: 1px solid #38bdf8; color: #f8fafc; padding: 12px 18px; border-radius: 8px; display: none; box-shadow: 0 10px 25px rgba(0,0,0,0.4); font-size: 0.9rem; }
+        details.archive-box { margin-top: 28px; background: #1e293b; border: 1px solid #334155; border-radius: 10px; overflow: hidden; }
+        details.archive-box summary { padding: 14px 18px; cursor: pointer; font-weight: 600; color: #cbd5e1; display: flex; justify-content: space-between; align-items: center; list-style: none; user-select: none; }
+        details.archive-box summary::-webkit-details-marker { display: none; }
+        details.archive-box summary:hover { background: #263349; }
+        .archive-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 10px 18px; background: #0f172a; border-top: 1px solid #334155; border-bottom: 1px solid #334155; font-size: 0.84rem; color: #94a3b8; }
+        #toast { position: fixed; bottom: 20px; right: 20px; background: #1e293b; border: 1px solid #38bdf8; color: #f8fafc; padding: 12px 18px; border-radius: 8px; display: none; box-shadow: 0 10px 25px rgba(0,0,0,0.4); font-size: 0.9rem; z-index: 999; }
     </style>
 </head>
 <body>
@@ -75,13 +82,16 @@
     </div>
 
     <div class="grid">
-        <div class="card"><div class="card-label">Total Alerts</div><div class="card-value" id="stat-total">0</div></div>
+        <div class="card"><div class="card-label">Active Alerts</div><div class="card-value" id="stat-total">0</div></div>
         <div class="card"><div class="card-label">High Severity</div><div class="card-value" id="stat-high" style="color:#f87171">0</div></div>
         <div class="card"><div class="card-label">Active Blocks</div><div class="card-value" id="stat-blocked" style="color:#38bdf8">0</div></div>
         <div class="card"><div class="card-label">Top Source IP</div><div class="card-value" id="stat-top" style="font-size:1.15rem; margin-top:12px">None</div></div>
     </div>
 
-    <h2>Recent Intrusion Alerts</h2>
+    <div class="section-header">
+        <h2>Recent Intrusion Alerts</h2>
+        <button class="btn" id="btn-archive" onclick="archiveAlerts()" disabled>📦 Clear & Archive</button>
+    </div>
     <table>
         <thead>
             <tr>
@@ -99,7 +109,9 @@
         </tbody>
     </table>
 
-    <h2>Active Firewall Blocks (iptables)</h2>
+    <div class="section-header">
+        <h2>Active Firewall Blocks (iptables)</h2>
+    </div>
     <table>
         <thead>
             <tr>
@@ -114,6 +126,32 @@
             <tr><td colspan="5" style="text-align:center; color:#64748b;">No active IP blocks.</td></tr>
         </tbody>
     </table>
+
+    <details class="archive-box">
+        <summary>
+            <span>🗄️ Archived Alerts History (<span id="archive-count">0</span>)</span>
+            <span style="font-size:0.8rem; color:#94a3b8;">Click to expand</span>
+        </summary>
+        <div class="archive-toolbar">
+            <span>Historical alerts cleared from the active triage view.</span>
+            <button class="btn btn-danger" id="btn-purge" onclick="purgeArchive()" disabled>🗑️ Purge Archive</button>
+        </div>
+        <table style="border-radius:0;">
+            <thead>
+                <tr>
+                    <th>Detected At</th>
+                    <th>Severity</th>
+                    <th>Attack Type</th>
+                    <th>Source IP</th>
+                    <th>Target IP</th>
+                    <th>Scanned Ports</th>
+                </tr>
+            </thead>
+            <tbody id="archive-body">
+                <tr><td colspan="6" style="text-align:center; color:#64748b;">Archive is empty.</td></tr>
+            </tbody>
+        </table>
+    </details>
 </div>
 
 <div id="toast"></div>
@@ -131,6 +169,21 @@ function showToast(msg, isError=false) {
 
 function toggleSettings() {
     document.getElementById('settings-panel').classList.toggle('open');
+}
+
+async function archiveAlerts() {
+    const res = await fetch('/api/alerts/archive', { method: 'POST' });
+    const data = await res.json();
+    showToast(data.message, !data.ok);
+    refreshDashboard();
+}
+
+async function purgeArchive() {
+    if (!confirm('Permanently delete all archived alert history? This cannot be undone.')) return;
+    const res = await fetch('/api/alerts/purge', { method: 'POST' });
+    const data = await res.json();
+    showToast(data.message, !data.ok);
+    refreshDashboard();
 }
 
 async function blockIP(ip, reason) {
@@ -208,11 +261,15 @@ async function refreshDashboard() {
         const res = await fetch('/api/data');
         const data = await res.json();
         const blockedMap = data.blocked || {};
+        const archivedList = data.archived_alerts || [];
 
         document.getElementById('stat-total').textContent = data.stats.total;
         document.getElementById('stat-high').textContent = data.stats.high;
         document.getElementById('stat-blocked').textContent = data.stats.blocked_count;
         document.getElementById('stat-top').textContent = data.stats.top_attacker;
+        document.getElementById('btn-archive').disabled = data.alerts.length === 0;
+        document.getElementById('archive-count').textContent = archivedList.length;
+        document.getElementById('btn-purge').disabled = archivedList.length === 0;
 
         if (!settingsLoaded && data.telegram) {
             document.getElementById('tg-enabled').checked = data.telegram.enabled;
@@ -223,7 +280,7 @@ async function refreshDashboard() {
 
         const tbody = document.getElementById('alerts-body');
         if (!data.alerts.length) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#64748b;">No intrusion alerts recorded yet.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#64748b;">No active intrusion alerts.</td></tr>';
         } else {
             tbody.innerHTML = data.alerts.map(a => {
                 const time = a.timestamp.replace('T', ' ').split('.')[0];
@@ -257,6 +314,24 @@ async function refreshDashboard() {
                     <td>${info.reason || '-'}</td>
                     <td>${info.source || '-'}</td>
                     <td><button class="btn" onclick="unblockIP('${ip}')">Unblock</button></td>
+                </tr>`;
+            }).join('');
+        }
+
+        const abody = document.getElementById('archive-body');
+        if (!archivedList.length) {
+            abody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b;">Archive is empty.</td></tr>';
+        } else {
+            abody.innerHTML = archivedList.map(a => {
+                const time = (a.timestamp || '').replace('T', ' ').split('.')[0];
+                const ports = (a.ports || []).slice(0, 10).join(', ') + ((a.ports || []).length > 10 ? ` (+${a.ports.length - 10} more)` : '');
+                return `<tr>
+                    <td>${time}</td>
+                    <td><span class="badge ${a.severity}">${a.severity}</span></td>
+                    <td><code>${a.type}</code></td>
+                    <td><code>${a.src_ip}</code></td>
+                    <td>${a.target_ip}</td>
+                    <td><code>${ports}</code></td>
                 </tr>`;
             }).join('');
         }

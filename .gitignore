@@ -5,3 +5,5 @@ venv/
 config.json
 alerts.jsonl
 blocked_ips.json
+
+alerts_archive.jsonl

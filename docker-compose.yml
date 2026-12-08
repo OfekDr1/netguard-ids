@@ -21,5 +21,6 @@ services:
       - "5050:5050"
     volumes:
       - ./config.json:/app/config.json
-      - ./alerts.jsonl:/app/alerts.jsonl:ro
+      - ./alerts.jsonl:/app/alerts.jsonl
+      - ./alerts_archive.jsonl:/app/alerts_archive.jsonl
       - ./blocked_ips.json:/app/blocked_ips.json

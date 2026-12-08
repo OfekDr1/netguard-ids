@@ -3,6 +3,7 @@ import os
 import urllib.request
 import urllib.error
 from collections import Counter
+from datetime import datetime
 from flask import Flask, render_template, jsonify, request
 from blocker import FirewallBlocker
 
@@ -10,21 +11,22 @@ app = Flask(__name__)
 blocker = FirewallBlocker()
 
 LOG_FILE = "alerts.jsonl"
+ARCHIVE_FILE = "alerts_archive.jsonl"
 CONFIG_FILE = "config.json"
 
-def load_alerts(limit=100):
-    if not os.path.exists(LOG_FILE):
+def load_jsonl(filepath, limit=100):
+    if not os.path.exists(filepath):
         return []
-    alerts = []
-    with open(LOG_FILE, "r", encoding="utf-8") as f:
+    items = []
+    with open(filepath, "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if line:
                 try:
-                    alerts.append(json.loads(line))
+                    items.append(json.loads(line))
                 except json.JSONDecodeError:
                     continue
-    return list(reversed(alerts[-limit:]))
+    return list(reversed(items[-limit:]))
 
 def load_config():
     if not os.path.exists(CONFIG_FILE):
@@ -38,7 +40,8 @@ def index():
 
 @app.route("/api/data")
 def api_data():
-    alerts = load_alerts()
+    alerts = load_jsonl(LOG_FILE, limit=100)
+    archived = load_jsonl(ARCHIVE_FILE, limit=200)
     high_count = sum(1 for a in alerts if a.get("severity") == "HIGH")
     src_counts = Counter(a.get("src_ip") for a in alerts if a.get("src_ip"))
     top_attacker = src_counts.most_common(1)[0] if src_counts else ("None", 0)
@@ -53,6 +56,7 @@ def api_data():
             "top_attacker": f"{top_attacker[0]} ({top_attacker[1]})" if top_attacker[1] else "None"
         },
         "alerts": alerts,
+        "archived_alerts": archived,
         "blocked": blocked,
         "telegram": {
             "enabled": cfg.get("telegram_enabled", False),
@@ -60,6 +64,39 @@ def api_data():
             "chat_id": cfg.get("telegram_chat_id", "")
         }
     })
+
+@app.route("/api/alerts/archive", methods=["POST"])
+def archive_alerts():
+    if not os.path.exists(LOG_FILE):
+        return jsonify({"ok": False, "message": "No active alerts to archive"}), 400
+
+    with open(LOG_FILE, "r", encoding="utf-8") as f:
+        lines = [line.strip() for line in f if line.strip()]
+
+    if not lines:
+        return jsonify({"ok": False, "message": "Active alert log is already empty"}), 400
+
+    archived_at = datetime.now().isoformat()
+    with open(ARCHIVE_FILE, "a", encoding="utf-8") as af:
+        for line in lines:
+            try:
+                entry = json.loads(line)
+                entry["archived_at"] = archived_at
+                af.write(json.dumps(entry) + "\n")
+            except json.JSONDecodeError:
+                af.write(line + "\n")
+
+    # ריקון הקובץ במקום (שומר על ה-inode של ה-Bind Mount ב-Docker)
+    with open(LOG_FILE, "w", encoding="utf-8") as f:
+        pass
+
+    return jsonify({"ok": True, "message": f"Archived {len(lines)} alert(s)"})
+
+@app.route("/api/alerts/purge", methods=["POST"])
+def purge_archive():
+    with open(ARCHIVE_FILE, "w", encoding="utf-8") as af:
+        pass
+    return jsonify({"ok": True, "message": "Archived history permanently deleted"})
 
 @app.route("/api/block", methods=["POST"])
 def api_block():
