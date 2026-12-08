@@ -1,0 +1,25 @@
+services:
+  netguard-ids:
+    build: .
+    container_name: netguard-ids
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    volumes:
+      - ./config.json:/app/config.json:ro
+      - ./alerts.jsonl:/app/alerts.jsonl
+      - ./blocked_ips.json:/app/blocked_ips.json
+
+  netguard-web:
+    build: .
+    container_name: netguard-web
+    restart: unless-stopped
+    command: ["python", "-u", "web.py"]
+    ports:
+      - "5050:5050"
+    volumes:
+      - ./config.json:/app/config.json
+      - ./alerts.jsonl:/app/alerts.jsonl:ro
+      - ./blocked_ips.json:/app/blocked_ips.json

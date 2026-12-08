@@ -1,0 +1,15 @@
+{
+    "interfaces": ["eth0", "tailscale0"],
+    "fast_threshold": 10,
+    "fast_window": 5,
+    "slow_threshold": 20,
+    "slow_window": 3600,
+    "stealth_threshold": 3,
+    "stealth_window": 60,
+    "alert_cooldown": 60,
+    "log_file": "alerts.jsonl",
+    "telegram_enabled": false,
+    "telegram_bot_token": "YOUR_BOT_TOKEN_HERE",
+    "telegram_chat_id": "YOUR_CHAT_ID_HERE",
+    "whitelist": ["127.0.0.1"]
+}
